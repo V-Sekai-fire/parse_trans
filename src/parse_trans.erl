@@ -76,7 +76,19 @@
          pp_beam/1, pp_beam/2
         ]).
 
--import(erl_syntax, [atom_value/1,
+%% OTP 26 compatibility: erl_syntax was removed, use compatibility module
+-ifdef(OTP_RELEASE).
+  -if(?OTP_RELEASE >= 26).
+    -define(ERL_SYNTAX_MOD, erl_syntax_compat).
+  -else.
+    -define(ERL_SYNTAX_MOD, erl_syntax).
+  -endif.
+-else.
+  %% Try to detect if erl_syntax exists
+  -define(ERL_SYNTAX_MOD, erl_syntax).
+-endif.
+
+-import(?ERL_SYNTAX_MOD, [atom_value/1,
                      attribute_name/1,
                      attribute_arguments/1,
                      string_value/1,
@@ -210,7 +222,7 @@ get_pos(I) when is_list(I) ->
         undefined ->
             ?DUMMY_LINE;
         Form ->
-            Anno = erl_syntax:get_pos(Form),
+            Anno = ?ERL_SYNTAX_MOD:get_pos(Form),
             erl_anno:location(Anno)
     end.
 
@@ -223,7 +235,9 @@ get_pos(I) when is_list(I) ->
 -spec get_file(forms()) ->
     string().
 get_file(Forms) ->
-    string_value(hd(get_attribute(file, Forms, [erl_syntax:string("undefined")]))).
+    % OTP 26 compatibility: use direct syntax tree structure
+    Default = [{string, 0, "undefined"}],
+    string_value(hd(get_attribute(file, Forms, Default))).
 
 
 
@@ -235,7 +249,7 @@ get_file(Forms) ->
 -spec get_module([any()]) ->
     atom().
 get_module(Forms) ->
-    atom_value(hd(get_attribute(module, Forms, [erl_syntax:atom(undefined)]))).
+    atom_value(hd(get_attribute(module, Forms, [{atom, 0, undefined}]))).
 
 
 
@@ -249,7 +263,7 @@ get_module(Forms) ->
 -spec get_attribute(atom(), [any()]) ->
                            'none' | [erl_syntax:syntaxTree()].
 %%
-get_attribute(A, Forms) -> get_attribute(A,Forms,[erl_syntax:atom(undefined)]).
+get_attribute(A, Forms) -> get_attribute(A,Forms,[{atom, 0, undefined}]).
 get_attribute(A, Forms, Undef) ->
     case find_attribute(A, Forms) of
         false ->
@@ -362,7 +376,7 @@ replace_function(F, Arity, NewForm, Forms, Opts) ->
     {NewForms, _} =
         do_transform(
           fun(function, Form, _Ctxt, Acc) ->
-                  case erl_syntax:revert(Form) of
+                  case ?ERL_SYNTAX_MOD:revert(Form) of
                       {function, _, F, Arity, _} = RevForm ->
                           {[], NewForm, with_original_f(RevForm, Opts),
                            false, Acc};
@@ -474,7 +488,7 @@ renumber_(X, Prev) ->
 
 is_form(T) when element(1,T)==type -> true;
 is_form(T) ->
-    try erl_syntax:type(T),
+    try type(T),
          true
     catch
         error:_ ->
@@ -621,9 +635,9 @@ revert_form(F) ->
     revert_form(F, needs_revert_workaround()).
 
 revert_form(F, W) ->
-    case erl_syntax:revert(F) of
+    case ?ERL_SYNTAX_MOD:revert(F) of
         {attribute,L,A,Tree} when element(1,Tree) == tree ->
-            {attribute,L,A,erl_syntax:revert(Tree)};
+            {attribute,L,A,?ERL_SYNTAX_MOD:revert(Tree)};
         Result ->
             if W -> fix_impl_fun(Result);
                true -> Result
@@ -657,13 +671,13 @@ needs_revert_workaround() ->
 lint_reverted() ->
     Ts = [{attribute,1,module,m},
           {attribute,2,export,[{f,0}]},
-          erl_syntax:function(erl_syntax:atom(f),
-                              [erl_syntax:clause(
+          ?ERL_SYNTAX_MOD:function(?ERL_SYNTAX_MOD:atom(f),
+                              [?ERL_SYNTAX_MOD:clause(
                                  [],
-                                 [erl_syntax:implicit_fun(
-                                    erl_syntax:atom(f),
-                                    erl_syntax:integer(0))])])],
-    Rev = erl_syntax:revert_forms(Ts),
+                                 [?ERL_SYNTAX_MOD:implicit_fun(
+                                    ?ERL_SYNTAX_MOD:atom(f),
+                                    ?ERL_SYNTAX_MOD:integer(0))])])],
+    Rev = ?ERL_SYNTAX_MOD:revert_forms(Ts),
     erl_lint:module(Rev),
     false.
 
@@ -809,7 +823,7 @@ if_recurse(true, Form, Else, F) -> recurse(Form, Else, F);
 if_recurse(false, _, Else, _)   -> Else.
 
 recurse(Form, Else, F) ->
-    case erl_syntax:subtrees(Form) of
+    case ?ERL_SYNTAX_MOD:subtrees(Form) of
         [] ->
             Else;
         [_|_] = ListOfLists ->
@@ -848,7 +862,7 @@ do_depth_first(F, Acc, Forms, Context) ->
     mapfoldl(F1, Acc, Forms).
 
 enter_subtrees(Form, F, Context, Acc, Recurse) ->
-    case erl_syntax:subtrees(Form) of
+    case ?ERL_SYNTAX_MOD:subtrees(Form) of
         [] ->
             {Form, Acc};
         [_|_] = ListOfLists ->
@@ -858,7 +872,7 @@ enter_subtrees(Form, F, Context, Acc, Recurse) ->
                           Recurse(F, AccX, L, Context)
                   end, Acc, ListOfLists),
             NewForm =
-                erl_syntax:update_tree(
+                ?ERL_SYNTAX_MOD:update_tree(
                   Form, NewListOfLists),
             {NewForm, NewAcc}
     end.
