@@ -77,16 +77,8 @@
         ]).
 
 %% OTP 26 compatibility: erl_syntax was removed, use compatibility module
--ifdef(OTP_RELEASE).
-  -if(?OTP_RELEASE >= 26).
-    -define(ERL_SYNTAX_MOD, erl_syntax_compat).
-  -else.
-    -define(ERL_SYNTAX_MOD, erl_syntax).
-  -endif.
--else.
-  %% Try to detect if erl_syntax exists
-  -define(ERL_SYNTAX_MOD, erl_syntax).
--endif.
+%% Always use compatibility module - it works for both OTP < 26 and OTP >= 26
+-define(ERL_SYNTAX_MOD, erl_syntax_compat).
 
 -import(?ERL_SYNTAX_MOD, [atom_value/1,
                      attribute_name/1,
